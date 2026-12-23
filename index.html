@@ -4844,6 +4844,111 @@
 
   function showSolHint() {
     if (phase !== 'player' || cfgGame !== 'solitaire') return;
+    // ===== SMART HINT PATCH =====
+    {
+      const _hintSig = (() => {
+        let s = '';
+        for (let c = 0; c < 7; c++) {
+          const col = solTableau[c];
+          s += c + ':';
+          for (let i = 0; i < col.length; i++) {
+            const it = col[i];
+            s += (it.faceUp ? 'U' : 'D') + (it.card ? it.card.id : '?') + ',';
+          }
+          s += '|';
+        }
+        return s + 'T:' + (solStock.length + solWaste.length);
+      })();
+
+      const _mem = window.__solHintMem || (window.__solHintMem = { sig: '', steps: 0, dead: false });
+      if (_mem.sig !== _hintSig) {
+        _mem.sig = _hintSig;
+        _mem.steps = 0;
+        _mem.dead = false;
+      }
+
+      if (solWaste.length) {
+        const wc = solWaste[solWaste.length - 1];
+        if (canGoToFoundation(wc, SOL_SUITS.indexOf(wc.suit))) {
+          solHintId = wc.id; render();
+          showFloater(`Hint: naikkan ${solCardText(wc)} ke atas!`, 'special');
+          sfxSpecial(); return;
+        }
+      }
+
+      for (let c = 0; c < 7; c++) {
+        const col = solTableau[c];
+        if (!col.length) continue;
+        const top = col[col.length - 1].card;
+        if (canGoToFoundation(top, SOL_SUITS.indexOf(top.suit))) {
+          solHintId = top.id; render();
+          showFloater(`Hint: naikkan ${solCardText(top)} ke kotak ${getSuitObj(top.suit).symbol}!`, 'special');
+          sfxSpecial(); return;
+        }
+      }
+
+      let best = null;
+      for (let c = 0; c < 7; c++) {
+        const col = solTableau[c];
+        const firstUp = col.findIndex(it => it.faceUp);
+        if (firstUp === -1) continue;
+        const card = col[firstUp].card;
+        const revealsHidden = firstUp > 0;
+        const emptiesColumn = firstUp === 0;
+
+        for (let dest = 0; dest < 7; dest++) {
+          if (dest === c) continue;
+          const destEmpty = solTableau[dest].length === 0;
+          if (destEmpty && !revealsHidden) continue;
+          if (destEmpty && emptiesColumn) continue;
+          if (canGoToTableau(card, dest)) {
+            let sc = revealsHidden ? 1000 : 0;
+            if (emptiesColumn && !destEmpty) sc += 900;
+            if (!destEmpty) sc += 100;
+            const targetTxt = destEmpty ? 'kolom kosong' : solCardText(solTableau[dest][solTableau[dest].length - 1].card);
+            if (!best || sc > best.sc) best = { sc, id: card.id, msg: `Hint: geser ${solCardText(card)} ke ${targetTxt}!` };
+          }
+        }
+      }
+      if (best) { solHintId = best.id; render(); showFloater(best.msg, 'special'); sfxSpecial(); return; }
+
+      if (solWaste.length) {
+        const wc = solWaste[solWaste.length - 1];
+        for (let dest = 0; dest < 7; dest++) {
+          if (canGoToTableau(wc, dest)) {
+            const targetTxt = solTableau[dest].length === 0 ? 'kolom kosong' : solCardText(solTableau[dest][solTableau[dest].length - 1].card);
+            solHintId = wc.id; render();
+            showFloater(`Hint: pindah ${solCardText(wc)} ke ${targetTxt}!`, 'special');
+            sfxSpecial(); return;
+          }
+        }
+      }
+
+      if (_mem.dead || _mem.steps >= 56) {
+        _mem.dead = true;
+        solHintId = null; render();
+        showFloater('Papan buntu! Coba Undo atau Ulang Game.', 'danger');
+        sfxPass(); return;
+      }
+      if (solStock.length > 0) {
+        _mem.steps++;
+        solHintId = 'STOCK'; render();
+        showFloater('Hint: ketuk Dek untuk kartu berikutnya.', 'special');
+        sfxDraw(); return;
+      }
+      if (solWaste.length > 0) {
+        _mem.steps += 2;
+        solHintId = 'STOCK'; render();
+        showFloater('Hint: ketuk Dek untuk memutar ulang kartu.', 'special');
+        sfxDraw(); return;
+      }
+
+      _mem.dead = true;
+      solHintId = null; render();
+      showFloater('Papan buntu! Coba Undo atau Ulang Game.', 'danger');
+      sfxPass(); return;
+    }
+    // ===== END SMART HINT PATCH =====
     // 1. Waste -> Foundation
     if (solWaste.length > 0) {
       const wc = solWaste[solWaste.length - 1];

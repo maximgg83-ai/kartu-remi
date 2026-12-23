@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kartu-remi-v1';
+const CACHE_NAME = 'kartu-remi-v1-hintfix';
 const ASSETS = [
   './',
   './index.html',
